@@ -32,6 +32,8 @@ import { HybridKernelSpecManager } from './kernelspec';
 
 import { HybridSessionManager } from './session';
 
+import { DynamicServerSettings } from './serversettings';
+
 /**
  * Initialization data for the jupyterlab-hybrid-kernels extension.
  */
@@ -148,6 +150,21 @@ const liteKernelSpecManagerPlugin: ServiceManagerPlugin<IKernelSpecs> = {
 };
 
 /**
+ * The server settings plugin providing dynamic settings
+ * that read baseUrl and token from PageConfig.
+ */
+const serverSettingsPlugin: ServiceManagerPlugin<ServerConnection.ISettings> = {
+  id: 'jupyterlab-hybrid-kernels:server-settings',
+  description: 'Provides dynamic server settings from PageConfig.',
+  autoStart: true,
+  provides: IServerSettings,
+  activate: (_: null): ServerConnection.ISettings => {
+    console.log('Using DynamicServerSettings');
+    return new DynamicServerSettings();
+  }
+};
+
+/**
  * The session manager plugin.
  */
 const sessionManagerPlugin: ServiceManagerPlugin<Session.IManager> = {
@@ -180,6 +197,7 @@ const plugins = [
   kernelManagerPlugin,
   kernelSpecManagerPlugin,
   liteKernelSpecManagerPlugin,
+  serverSettingsPlugin,
   sessionManagerPlugin
 ];
 export default plugins;

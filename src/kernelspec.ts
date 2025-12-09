@@ -1,3 +1,4 @@
+import { URLExt } from '@jupyterlab/coreutils';
 import type { KernelSpec, ServerConnection } from '@jupyterlab/services';
 import { BaseManager, KernelSpecManager } from '@jupyterlab/services';
 
@@ -13,10 +14,11 @@ export class HybridKernelSpecManager
 {
   constructor(options: HybridKernelSpecManager.IOptions) {
     super(options);
-    this._kernelSpecManager = new KernelSpecManager({
-      serverSettings: options.serverSettings
-    });
     const { kernelSpecs, serverSettings } = options;
+    this._serverSettings = serverSettings;
+    this._kernelSpecManager = new KernelSpecManager({
+      serverSettings
+    });
     const kernelSpecAPIClient = new LiteKernelSpecClient({
       kernelSpecs,
       serverSettings
@@ -77,10 +79,39 @@ export class HybridKernelSpecManager
     if (!newSpecs && !newLiteSpecs) {
       return;
     }
+
+    // Rewrite resource URLs for remote kernel specs to use absolute URLs
+    // so they resolve to the remote server instead of the local JupyterLite origin
+    const remoteKernelSpecs: Record<string, KernelSpec.ISpecModel> = {};
+    if (newSpecs?.kernelspecs) {
+      const baseUrl = this._serverSettings?.baseUrl ?? '';
+      const token = this._serverSettings?.token ?? '';
+      for (const [name, spec] of Object.entries(newSpecs.kernelspecs)) {
+        if (spec) {
+          const resources: Record<string, string> = {};
+          for (const [resourceName, resourcePath] of Object.entries(
+            spec.resources
+          )) {
+            // Make the resource URL absolute by joining with the base URL
+            let url = URLExt.join(baseUrl, resourcePath);
+            // Append token if available for authentication
+            if (token) {
+              url += `?token=${encodeURIComponent(token)}`;
+            }
+            resources[resourceName] = url;
+          }
+          remoteKernelSpecs[name] = {
+            ...spec,
+            resources
+          };
+        }
+      }
+    }
+
     const specs: KernelSpec.ISpecModels = {
       default: newSpecs?.default ?? newLiteSpecs?.default ?? '',
       kernelspecs: {
-        ...newSpecs?.kernelspecs,
+        ...remoteKernelSpecs,
         ...newLiteSpecs?.kernelspecs
       }
     };
@@ -88,6 +119,7 @@ export class HybridKernelSpecManager
     this._specsChanged.emit(specs);
   }
 
+  private _serverSettings: ServerConnection.ISettings | undefined;
   private _kernelSpecManager: KernelSpec.IManager;
   private _liteKernelSpecManager: KernelSpec.IManager;
   private _isReady = false;
